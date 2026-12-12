@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teploty – mobil</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface-1: #fcfcfb;
+    --text-primary: #0b0b0b; --text-secondary: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #3f3e3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface-1: #1a1a19;
+      --text-primary: #f0efec; --text-secondary: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #b5b3ab;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body { background: var(--page); color: var(--text-primary);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin: 2px 0 10px; }
+  .kdy { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 13px; color: var(--text-secondary); }
+  .kdy b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kdy button { margin-left: auto; font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1);
+    color: var(--text-primary); border-radius: 8px; padding: 3px 10px; visibility: hidden; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+  .tile { font: inherit; text-align: left; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    padding: 4px 6px 5px; color: var(--text-primary); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .tile .n { font-size: 11px; line-height: 1.2; color: var(--text-secondary); display: flex; align-items: flex-start; gap: 4px; min-height: 2.4em; }
+  .tile .n .sw { margin-top: .45em; }
+  .tile .v { font-size: 17px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .v small { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .tile[aria-pressed="false"] { opacity: .4; }
+  .sw { width: 10px; height: 4px; border-radius: 2px; display: inline-block; flex: none; }
+  .controls { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .controls button { font: inherit; font-size: 14px; border: 1px solid var(--border); background: var(--surface-1);
+    color: var(--text-primary); border-radius: 8px; padding: 6px 11px; white-space: nowrap; flex: none; }
+  .controls button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; height: min(48vh, 440px); min-height: 240px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .tick text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .hint { color: var(--muted); font-size: 12px; margin: 8px 2px 0; }
+</style>
+</head>
+<body>
+<h1>Teploty – TČ, AN, ÚT</h1>
+<p class="sub" id="range"></p>
+<div class="kdy"><span id="kdyL">Poslední měření</span><b id="kdy"></b><button id="nyni">Teď</button></div>
+<div class="tiles" id="tiles"></div>
+<div class="controls" id="presets"></div>
+<div class="card"><svg id="chart" aria-label="Spojnicový graf teplot"></svg></div>
+<p class="hint">Přejeďte prstem po grafu – hodnoty v dlaždicích ukážou daný čas. Dvěma prsty graf roztáhnete / stáhnete. Klepnutím na dlaždici čáru skryjete / zobrazíte.</p>
+<script>
+const DATA = /*DATA*/;
+const fmtT = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtD = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' });
+const fmtH = new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+const num = v => v.toLocaleString('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const GAP = 25 * 60 * 1000;
+function mn(a) { let m = Infinity; for (const v of a) if (v < m) m = v; return m; }
+function mx(a) { let m = -Infinity; for (const v of a) if (v > m) m = v; return m; }
+function thin(pts, a, b, X, gap) {
+  const out = []; let col = null, lo = null, hi = null, prev = null;
+  const flush = () => { if (lo) { if (lo === hi) out.push(lo); else if (lo[0] < hi[0]) out.push(lo, hi); else out.push(hi, lo); } lo = hi = null; };
+  for (const p of pts) {
+    if (p[0] < a - gap || p[0] > b + gap) { if (prev !== null) { flush(); out.push(null); col = null; prev = null; } continue; }
+    if (prev !== null && p[0] - prev > gap) { flush(); out.push(null); col = null; }
+    const c = Math.round(X(p[0]));
+    if (c !== col) { flush(); col = c; lo = hi = p; } else { if (p[1] < lo[1]) lo = p; if (p[1] > hi[1]) hi = p; }
+    prev = p[0];
+  }
+  flush(); return out;
+}
+// krátké názvy pro dlaždice
+const kratce = n => n.replace('Venku (Open-Meteo, Jablunkov)', 'Venku (model)');
+
+const series = DATA.map((s, i) => ({ ...s, name: kratce(s.name), color: `var(--s${s.barva || i + 1})`, on: true,
+  gapMs: s.gap ? s.gap * 1000 : GAP, pts: s.pts.map(([t, v]) => [t * 1000, v]) }));
+const mereni = series.filter(s => !s.gap);
+const T0 = mn(series.map(s => s.pts.length ? s.pts[0][0] : Infinity));
+const T1 = mx(mereni.map(s => s.pts.length ? s.pts[s.pts.length - 1][0] : -Infinity));
+let view = [T1 - 864e5, T1];
+document.getElementById('range').textContent = `Data ${fmtD.format(T0)} – ${fmtT.format(T1)} · °C`;
+
+// dlaždice = legenda + aktuální hodnoty
+const tiles = document.getElementById('tiles');
+series.forEach(s => {
+  const b = document.createElement('button'); b.className = 'tile'; b.setAttribute('aria-pressed', 'true');
+  b.innerHTML = `<span class="n"><span class="sw" style="background:${s.color}"></span>${s.name}</span><span class="v">–</span>`;
+  b.onclick = () => { s.on = !s.on; b.setAttribute('aria-pressed', s.on); draw(); };
+  s.el = b.querySelector('.v'); tiles.appendChild(b);
+});
+function nearest(pts, t, gap) {
+  let lo = 0, hi = pts.length - 1; if (hi < 0) return null;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; pts[m][0] < t ? lo = m : hi = m; }
+  const p = Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
+  return Math.abs(p[0] - t) <= gap / 2 ? p : null;
+}
+function showAt(t, live) {
+  series.forEach(s => {
+    const p = live ? s.pts[s.pts.length - 1] : nearest(s.pts, t, s.gapMs);
+    s.el.innerHTML = p ? `${num(p[1])} <small>°C</small>` : '–';
+  });
+  document.getElementById('kdyL').textContent = live ? 'Poslední měření' : 'V čase';
+  document.getElementById('kdy').textContent = fmtT.format(t);
+  document.getElementById('nyni').style.visibility = live ? 'hidden' : 'visible';
+}
+document.getElementById('nyni').onclick = () => { hideCursor(); showAt(T1, true); };
+
+// předvolby
+const presets = [['12 h', 0.5], ['1 den', 1],  ['Týden', 7], ['14 dní', 14]];
+const pWrap = document.getElementById('presets');
+const zpet = document.createElement('button'); zpet.textContent = '◀'; zpet.setAttribute('aria-label', 'Zpět');
+pWrap.appendChild(zpet);
+presets.forEach(([label, d]) => {
+  const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', d === 1);
+  b.onclick = () => { view = [Math.max(T0, T1 - d * 864e5), T1]; setPressed(b); draw(); };
+  pWrap.appendChild(b);
+});
+const vpred = document.createElement('button'); vpred.textContent = '▶'; vpred.setAttribute('aria-label', 'Dopředu');
+pWrap.appendChild(vpred);
+function setPressed(btn) { pWrap.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn)); }
+function posun(smer) {
+  const span = view[1] - view[0];
+  let a = view[0] + smer * span, b = a + span;
+  if (b > T1) { b = T1; a = T1 - span; }
+  if (a < T0 - span / 2) return;
+  view = [a, b]; draw();
+}
+zpet.onclick = () => posun(-1); vpred.onclick = () => posun(1);
+
+const svg = document.getElementById('chart');
+const M = { l: 30, r: 8, t: 8, b: 26 };
+let W, H, x, y;
+function niceTicks(a, b, n) {
+  const step0 = (b - a) / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function timeTicks(a, b, px) {
+  const H1 = 36e5, opts = [1, 2, 3, 6, 12, 24, 48, 96, 168].map(h => h * H1);
+  const step = opts.find(s => (b - a) / s <= px / 60) || 168 * H1;
+  const tzOff = new Date(a).getTimezoneOffset() * 6e4;
+  const out = []; for (let t = Math.ceil((a - tzOff) / step) * step + tzOff; t <= b; t += step) out.push(t);
+  return { out, step };
+}
+function draw() {
+  W = svg.clientWidth; H = svg.clientHeight;
+  const vis = series.filter(s => s.on);
+  const inView = vis.flatMap(s => s.pts.filter(p => p[0] >= view[0] && p[0] <= view[1]).map(p => p[1]));
+  let yMin = inView.length ? Math.floor(mn(inView) / 5) * 5 : 0;
+  let yMax = inView.length ? Math.ceil(mx(inView) / 5) * 5 : 60;
+  if (yMax === yMin) yMax += 5;
+  x = t => M.l + (t - view[0]) / (view[1] - view[0]) * (W - M.l - M.r);
+  y = v => M.t + (yMax - v) / (yMax - yMin) * (H - M.t - M.b);
+  let g = '';
+  niceTicks(yMin, yMax, 5).forEach(v => {
+    g += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
+    g += `<g class="tick"><text x="${M.l - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text></g>`;
+  });
+  const { out: tt, step } = timeTicks(view[0], view[1], W - M.l - M.r);
+  tt.forEach(t => {
+    const d = new Date(t), midnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const lab = step >= 24 * 36e5 || midnight ? fmtD.format(d) : fmtH.format(d);
+    if (midnight && step < 24 * 36e5) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${M.t}" y2="${H - M.b}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+    g += `<g class="tick"><text x="${x(t)}" y="${H - M.b + 16}" text-anchor="middle" ${midnight ? 'font-weight="600"' : ''}>${lab}</text></g>`;
+  });
+  g += `<line x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}" stroke="var(--axis)"/>`;
+  g += `<defs><clipPath id="clip"><rect x="${M.l}" y="${M.t - 2}" width="${W - M.l - M.r}" height="${H - M.t - M.b + 4}"/></clipPath></defs><g clip-path="url(#clip)">`;
+  vis.forEach(s => {
+    let d = '', mv = true;
+    thin(s.pts, view[0], view[1], x, s.gapMs).forEach(p => {
+      if (p === null) { mv = true; return; }
+      d += (mv ? 'M' : 'L') + x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1); mv = false;
+    });
+    if (d) g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  g += `</g><line id="xh" y1="${M.t}" y2="${H - M.b}" stroke="var(--muted)" visibility="hidden"/><g id="dots"></g>`;
+  svg.innerHTML = g;
+}
+function hideCursor() {
+  const xh = svg.querySelector('#xh'); if (xh) xh.setAttribute('visibility', 'hidden');
+  const d = svg.querySelector('#dots'); if (d) d.innerHTML = '';
+}
+function cursor(clientX) {
+  const r = svg.getBoundingClientRect();
+  const px = Math.max(M.l, Math.min(W - M.r, clientX - r.left));
+  const t = view[0] + (px - M.l) / (W - M.l - M.r) * (view[1] - view[0]);
+  const ref = mereni.filter(s => s.on).map(s => nearest(s.pts, t, s.gapMs)).find(p => p);
+  const tt = ref ? ref[0] : t;
+  const xh = svg.querySelector('#xh'); xh.setAttribute('x1', x(tt)); xh.setAttribute('x2', x(tt)); xh.setAttribute('visibility', 'visible');
+  svg.querySelector('#dots').innerHTML = series.filter(s => s.on).map(s => {
+    const p = nearest(s.pts, tt, s.gapMs);
+    return p ? `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="4" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2"/>` : '';
+  }).join('');
+  showAt(tt, false);
+}
+// dotyk: 1 prst vodorovně = kurzor, svisle = posun stránky; 2 prsty = roztažení/stažení a posun v čase
+let t0 = null, horiz = null, pinch = null, raf = 0;
+const plotW = () => W - M.l - M.r;
+function pinchInfo(e) {
+  const r = svg.getBoundingClientRect(), a = e.touches[0], b = e.touches[1];
+  return { d: Math.max(20, Math.abs(a.clientX - b.clientX)), cx: (a.clientX + b.clientX) / 2 - r.left };
+}
+svg.addEventListener('touchstart', e => {
+  if (e.touches.length >= 2) {
+    const i = pinchInfo(e);
+    pinch = { d0: i.d, span0: view[1] - view[0], tc: view[0] + (i.cx - M.l) / plotW() * (view[1] - view[0]) };
+    hideCursor(); e.preventDefault(); return;
+  }
+  const p = e.touches[0]; t0 = [p.clientX, p.clientY]; horiz = null; cursor(p.clientX);
+}, { passive: false });
+svg.addEventListener('touchmove', e => {
+  if (pinch && e.touches.length >= 2) {
+    e.preventDefault();
+    const i = pinchInfo(e);
+    let span = pinch.span0 * pinch.d0 / i.d;
+    span = Math.max(2 * 36e5, Math.min(T1 - T0, span));
+    let a = pinch.tc - (i.cx - M.l) / plotW() * span;
+    a = Math.max(T0, Math.min(T1 - span, a));
+    view = [a, a + span];
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; setPressed(null); draw(); });
+    return;
+  }
+  if (pinch) return;
+  const p = e.touches[0];
+  if (horiz === null) horiz = Math.abs(p.clientX - t0[0]) > Math.abs(p.clientY - t0[1]);
+  if (horiz) { e.preventDefault(); cursor(p.clientX); }
+}, { passive: false });
+svg.addEventListener('touchend', e => { if (e.touches.length === 0) pinch = null; });
+svg.addEventListener('mousemove', e => cursor(e.clientX));
+window.addEventListener('resize', () => { draw(); });
+// samo-obnoveni: kazdych 10 min nacte stranku znovu (nova data), ale ne behem prohlizeni grafu
+const nacteno = Date.now(); let posledniAkce = 0;
+['touchstart', 'mousemove', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, () => { posledniAkce = Date.now(); }, { passive: true }));
+function obnov() {
+  try {
+    const btn = [...pWrap.querySelectorAll('button')].find(b => b.getAttribute('aria-pressed') === 'true');
+    sessionStorage.setItem('teplotyStav', JSON.stringify({ preset: btn ? btn.textContent : null, off: series.filter(s => !s.on).map(s => s.name) }));
+  } catch (e) { }
+  location.reload();
+}
+setInterval(() => {
+  const ted = Date.now();
+  if (ted - nacteno >= 10 * 60e3 && ted - posledniAkce >= 2 * 60e3) obnov();
+}, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - nacteno >= 10 * 60e3) obnov(); });
+try {
+  const st = JSON.parse(sessionStorage.getItem('teplotyStav') || 'null');
+  if (st) {
+    series.forEach((s, i) => { if (st.off.includes(s.name)) { s.on = false; tiles.children[i].setAttribute('aria-pressed', 'false'); } });
+    const b = [...pWrap.querySelectorAll('button')].find(b => b.textContent === st.preset);
+    if (b) b.click();
+  }
+} catch (e) { }
+draw(); showAt(T1, true);
+</script>
+</body>
+</html>

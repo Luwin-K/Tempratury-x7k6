@@ -1,0 +1,6 @@
+# Vyrazena mereni - useky, kdy se cidla zasekla (rovna cara). Graf je vynecha (cara se prerusi).
+# Format radku:  cidla; od; do      (cas mistni, RRRR-MM-DD HH:MM)
+# Cidla: tc-privod, tc-zpatecka, akumulacka-nahore, akumulacka-dole, ut-privod, ut-zpatecka, kotel-privod, nebo vse
+# Radek zacinajici # se ignoruje. Po uprave staci pockat na dalsi aktualizaci (do 10 min) nebo spustit aktualizovat-ze-supla.bat.
+
+ut-privod, akumulacka-dole, kotel-privod; 2026-12-07 13:40; 2026-12-07 19:10

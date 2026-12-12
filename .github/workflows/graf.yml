@@ -2,7 +2,7 @@ name: Graf teplot
 
 on:
   schedule:
-    - cron: '*/10 * * * *'   # kazdych 10 minut (GitHub muze par minut zdrzet)
+      - cron: '3,13,23,33,43,53 * * * *'   # kazdych 10 minut (GitHub muze par minut zdrzet)
   workflow_dispatch:          # tlacitko "Run workflow" v zalozce Akce
   push:
     branches: [main]          # po zmene souboru (napr. vyrazena-mereni.txt) hned znovu

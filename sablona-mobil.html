@@ -34,6 +34,7 @@
   .sub { color: var(--text-secondary); font-size: 13px; margin: 2px 0 10px; }
   .kdy { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 13px; color: var(--text-secondary); }
   .kdy b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kdy #obnovit { visibility: visible; margin-left: 0; }
   .kdy button { margin-left: auto; font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1);
     color: var(--text-primary); border-radius: 8px; padding: 3px 10px; visibility: hidden; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
@@ -58,7 +59,7 @@
 <body>
 <h1>Teploty – TČ, AN, ÚT</h1>
 <p class="sub" id="range"></p>
-<div class="kdy"><span id="kdyL">Poslední měření</span><b id="kdy"></b><button id="nyni">Teď</button></div>
+<div class="kdy"><span id="kdyL">Poslední měření</span><b id="kdy"></b><button id="nyni">Teď</button><button id="obnovit" title="Načíst nová data">↻</button></div>
 <div class="tiles" id="tiles"></div>
 <div class="controls" id="presets"></div>
 <div class="card"><svg id="chart" aria-label="Spojnicový graf teplot"></svg></div>
@@ -252,12 +253,14 @@ function obnov() {
     const btn = [...pWrap.querySelectorAll('button')].find(b => b.getAttribute('aria-pressed') === 'true');
     sessionStorage.setItem('teplotyStav', JSON.stringify({ preset: btn ? btn.textContent : null, off: series.filter(s => !s.on).map(s => s.name) }));
   } catch (e) { }
-  location.reload();
+  location.replace(location.pathname + '?t=' + Date.now());  // ?t= obejde mezipamet
 }
+document.getElementById('obnovit').onclick = obnov;
 // aplikace na plose: po navratu do popredi po vic nez 10 min nacist znovu
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && Date.now() - nacteno >= 10 * 60e3) obnov();
+  if (document.visibilityState === 'visible' && Date.now() - nacteno >= 5 * 60e3) obnov();
 });
+window.addEventListener('pageshow', e => { if (e.persisted && Date.now() - nacteno >= 5 * 60e3) obnov(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 setInterval(() => {
   const ted = Date.now();

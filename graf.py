@@ -1,7 +1,7 @@
 # Sestavi mobilni graf teplot (index.html) pro GitHub Pages - bezi v GitHub Actions kazdych 10 min.
 # Stahne poslednich 14 dni ze Supla Cloud (token v tajemstvi SUPLA_TOKEN) a venkovni teplotu z Open-Meteo,
 # pouzije korekce cidel a vyrazena-mereni.txt a vlozi data do sablona-mobil.html.
-import base64, json, os, sys, time, urllib.request
+import base64, json, os, shutil, sys, time, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -137,6 +137,9 @@ def main():
     vystup = os.path.join(SLOZKA, '_site', 'index.html')
     with open(vystup, 'w', encoding='utf-8') as f:
         f.write(sablona.replace('/*DATA*/', json.dumps(casti, ensure_ascii=False, separators=(',', ':'))))
+    for soubor in ('manifest.webmanifest', 'sw.js', 'ikona-192.png', 'ikona-512.png'):  # soubory aplikace na plochu
+        if os.path.exists(os.path.join(SLOZKA, soubor)):
+            shutil.copy(os.path.join(SLOZKA, soubor), os.path.join(SLOZKA, '_site', soubor))
     print('Hotovo:', vystup, 'posledni mereni', datetime.fromtimestamp(t_max, TZ).strftime('%d. %m. %H:%M'))
 
 

@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Teploty – mobil</title>
+<title>Teploty ÚT</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="ikona-192.png">
+<link rel="apple-touch-icon" href="ikona-192.png">
+<meta name="theme-color" content="#2a78d6">
 <style>
   :root {
     color-scheme: light;
@@ -117,7 +121,7 @@ function showAt(t, live) {
 document.getElementById('nyni').onclick = () => { hideCursor(); showAt(T1, true); };
 
 // předvolby
-const presets = [['12 h', 0.5], ['1 den', 1],  ['Týden', 7], ['14 dní', 14]];
+const presets = [['12 h', 0.5], ['1 den', 1], ['Týden', 7], ['14 dní', 14]];
 const pWrap = document.getElementById('presets');
 const zpet = document.createElement('button'); zpet.textContent = '◀'; zpet.setAttribute('aria-label', 'Zpět');
 pWrap.appendChild(zpet);
@@ -250,6 +254,11 @@ function obnov() {
   } catch (e) { }
   location.reload();
 }
+// aplikace na plose: po navratu do popredi po vic nez 10 min nacist znovu
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - nacteno >= 10 * 60e3) obnov();
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 setInterval(() => {
   const ted = Date.now();
   if (ted - nacteno >= 10 * 60e3 && ted - posledniAkce >= 2 * 60e3) obnov();

@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: graf-teplot
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   graf:

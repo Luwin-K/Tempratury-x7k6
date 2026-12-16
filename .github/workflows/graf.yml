@@ -2,7 +2,7 @@ name: Graf teplot
 
 on:
   schedule:
-      - cron: '3,13,23,33,43,53 * * * *'   # kazdych 10 minut (GitHub muze par minut zdrzet)
+    - cron: '3,13,23,33,43,53 * * * *'   # kazdych 10 minut (GitHub muze par minut zdrzet)
   workflow_dispatch:          # tlacitko "Run workflow" v zalozce Akce
   push:
     branches: [main]          # po zmene souboru (napr. vyrazena-mereni.txt) hned znovu
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 8
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: https://luwin-k.github.io/Tempratury-x7k6/
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +35,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # nasazeni obcas selze chybou GitHubu ("No artifacts named github-pages") -> az 2 dalsi pokusy
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 40
+      - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       # GitHub vypina planovane ulohy po 60 dnech bez zmen v ulozisti -> jednou za 45 dni drobna zmena
